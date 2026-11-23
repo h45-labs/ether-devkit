@@ -1,24 +1,48 @@
 ---
-name: cyguide-devkit
-description: Expert developer toolkit and authoring skill for CyGuide security tool adapters. Use when creating or scaffolding a new tool adapter in tools/, editing manifest.toml recipes or protocol theory, implementing ToolAdapter parsers and command builders, sanitizing CLI output, writing hermetic parser tests, or running cyguide-devkit validation.
+name: ether-devkit
+description: Expert developer toolkit and authoring skill for Ether security tool adapters and OS kernel extensions. Use when creating or scaffolding a new tool adapter in tools/, editing manifest.toml recipes or protocol theory, implementing ToolAdapter parsers and command builders, sanitizing CLI output, writing hermetic parser tests, or running ether-devkit validation.
 ---
 
-# CyGuide Adapter Authoring Skill
+# Ether Adapter & Extension Authoring Skill
 
-This skill guides the creation and maintenance of production-grade, deep tool adapters for **CyGuide**. Every security tool in CyGuide is isolated into its own self-contained directory under `tools/<tool_name>/` using the **Smart Adapter / Stupid Framework** architecture. The core framework (`cyguide/engine`) manages process lifecycles, pub/sub event streams, the deterministic SQLite entity graph, and user interfaces without containing tool-specific execution or parsing logic.
+This skill guides the creation and maintenance of production-grade, deep tool adapters for **Ether**. Ether is a headless, reactive process supervisor, AST validator, and deterministic graph telemetry engine for cybersecurity tooling and autonomous AI agents.
 
-Consult the standalone developer toolkit and CLI at [`h45sh/cyguide-devkit`](https://github.com/h45sh/cyguide-devkit) for automated scaffolding (`cyguide-devkit new`) and static AST validation (`cyguide-devkit validate`).
+Ether adheres to the **Smart Adapter / Simple Core** and **Deep Modules** architecture. The core kernel manages process lifecycles, streaming ring buffers, disk log spooling, deterministic SQLite graph persistence, and MCP interfaces without hardcoding tool-specific execution flags or output parsing logic.
+
+Consult the standalone developer toolkit and CLI at [`h45sh/ether-devkit`](https://github.com/h45sh/ether-devkit) for automated scaffolding (`ether-devkit new`) and static AST validation (`ether-devkit validate`).
 
 ---
 
-## 1. Directory Structure Contract
+## 1. Architectural Invariants & Execution Tiers
 
-Every tool plugin must adhere to this file layout:
+### 1.1 Strict Headless Invariant
+Ether contains **zero UI code, zero Textual imports, and zero presentation widgets**. Ether is an engine and kernel, not an interactive GUI/TUI application. Tool adapters must focus strictly on argument vector generation, binary validation, process execution, and schema parsing.
+
+### 1.2 Two Execution Tiers
+Ether supports two execution tiers:
+
+1. **Tier A: Coroutine (`execution_tier = "coroutine"`)**:
+   - Zero-binary, in-process asynchronous tools (e.g., `dnspython`, `http_probe`).
+   - Runs directly within the asyncio event loop or thread executor without spawning external OS processes.
+   - Manifest declares `binary = ""` and `execution_tier = "coroutine"`.
+   - Adapter overrides `execute_action()` or native execution methods.
+
+2. **Tier B: Subprocess (`execution_tier = "subprocess"`, Default)**:
+   - Standard security tool binaries installed in the host OS `PATH` (e.g., `nmap`, `ffuf`, `nuclei`).
+   - Spawned via argument vectors (`List[str]`) using `asyncio.create_subprocess_exec` through `CommandRunner`.
+   - Manifest specifies the executable name in `binary = "<name>"`.
+   - Adapter implements `build_command()` and `parse_output()`.
+
+---
+
+## 2. Directory Structure Contract
+
+Every tool plugin in Ether must adhere to this file layout under `tools/<tool_name>/`:
 
 ```text
 tools/<tool_name>/
 ├── __init__.py
-├── manifest.toml         # Metadata, contracts, modes, and curriculum recipes
+├── manifest.toml         # Declarative contracts, parameters, curriculum recipes, RFC theory
 ├── adapter.py            # ToolAdapter (validate_install + build_command + parse_output + sanitize_output)
 └── cli.py                # (Optional) Pure-Python CLI entry point for bundled tools (e.g. dnspython)
 
@@ -28,28 +52,40 @@ tests/unit/test_parsers/test_<tool_name>_parser.py     # Hermetic pytest unit te
 
 ---
 
-## 2. Declarative Manifest Contract (`manifest.toml`)
+## 3. Declarative Manifest Contract (`manifest.toml`)
 
-The manifest defines the tool's integration points, schema input/output contracts, parameter configurations, and educational syllabus.
+The manifest defines the tool's integration points, schema input/output contracts, parameter configurations, and RFC protocol theory.
 
 ```toml
 [meta]
 name = "<tool_name>"
 description = "Detailed multi-sentence explanation of tool purpose, mechanics, and capabilities."
-one_line_summary = "Concise action-oriented summary for UI headers and tool selector badges."
-category = "Web Application Analysis" # UI grouping category
-categories = ["web", "recon", "fuzzing", "vulnerability"] # AI explainer category tags
-binary = "<binary_name>" # Executable name verified via shutil.which()
+one_line_summary = "Concise action-oriented summary for telemetry headers and selector badges."
+category = "Network Reconnaissance" # Primary categorization
+categories = ["recon", "network", "enumeration"] # AI explainer and indexing category tags
+binary = "<binary_name>" # Executable name verified via PATH lookup (empty "" for coroutine tools)
+execution_tier = "subprocess" # "subprocess" | "coroutine"
+theory = """
+### Protocol Theory & Standards
+Explain underlying RFCs (e.g., RFC 793 TCP, RFC 9110 HTTP, RFC 1035 DNS) and transport mechanics.
+
+### Core Detection & Enumeration Mechanics
+* **Wire-Level Probing**: Detail flags, frame sequences, banner queries, and packet states.
+* **Response Analysis**: How responses are translated into findings.
+
+### Defensive Hardening & Remediation
+* Stateful firewall configurations, ACL rules, and daemon hardening.
+"""
 
 [modes]
 learning = true
 power = true
 
 [input]
-accepts = ["network.host", "network.service", "web.endpoint"] # Must match schemas from SCHEMA_REGISTRY.md
+accepts = ["network.host", "network.service", "web.endpoint"] # Accepted finding schemas
 
 [output]
-produces = ["web.endpoint", "audit.misconfig", "vulnerability.found"] # Emitted finding schemas
+produces = ["network.service", "audit.misconfig", "vulnerability.found"] # Emitted finding schemas
 
 [learning]
 enabled = true
@@ -69,6 +105,10 @@ explanation = """
 """
 packet_wire_summary = "Client GET /admin -> Server HTTP/1.1 200 OK (Content-Length: 1024)"
 remediation = "Disable directory listings, enforce strict role-based access control, and remove exposed backup/test files."
+
+[power]
+enabled = true
+suggests = []
 ```
 
 ### Supported Macro Variables in Recipe Flags:
@@ -77,71 +117,68 @@ remediation = "Disable directory listings, enforce strict role-based access cont
 * `{ip}`: Target host IP address.
 * `{domain}`: Domain name identifier.
 * `{port}`: Target service port number.
-* `{wordlist}` / `{wordlist:<name>}`: Centralized wordlist macro expanded by `cyguide.engine.wordlists`. Built-in names:
-  - `common_dirs`: Top web directories and files.
-  - `subdomains_500`: High-frequency DNS subdomains.
+* `{cve_id}`: CVE identifier for targeted exploit lookups.
+* `{wordlist}` / `{wordlist:<name>}`: Centralized wordlist macro expanded by `ether.registry.wordlists`. Built-in bundled wordlists:
+  - `common_dirs`: Top web directories and sensitive files (raft / directory-list / common).
+  - `subdomains_500`: High-frequency DNS subdomains for prefix enumeration.
   - `common_params`: Frequent HTTP GET/POST parameter names.
   - `common_usernames`: Standard administrative and service usernames.
   - `common_passwords`: Default credentials and common passwords.
 
-### AI Explainer Category Directives:
-Manifest `categories` (e.g. `["web", "recon", "fuzzing"]`) are actively leveraged by CyGuide's AI Explainer engine (`cyguide/engine/explainer.py`). The engine matches declared category keywords against `CATEGORY_DIRECTIVES` to supply targeted pedagogical scaffolding to the AI Tutor during briefings and Q&A:
-* **`network`**: Focus on identified open ports, exposed services, transport protocol flags, default credentials risks, and flag mechanics.
-* **`recon`**: Analyze discovered targets, endpoints, subdomains, external network perimeter, and attack surface.
-* **`web`**: Highlight web application paths, HTTP status codes (200, 301, 401, 403), sensitive resources (`.env`, `.git`), and API endpoints.
-* **`vulnerability`**: Detail discovered vulnerability checks, severity ratings (CVSS), CVE identifiers, and actionable remediation steps.
-* **`osint`**: Examine registration details, ownership records, public intelligence, and DNS configurations.
-* **`dns`**: Assess DNS record configurations (A, MX, TXT, SPF, DMARC), zone delegation, and mail routing misconfigurations.
-* **`exploit`**: Assess exploit viability, target software versions, matching CVEs, and privilege escalation vectors.
-
 ---
 
-## 3. Adapter Implementation Contract (`adapter.py`)
+## 4. Adapter Implementation Contract (`adapter.py`)
 
-All adapters inherit from `ToolAdapter` in `cyguide.engine.adapter` and implement three core methods (plus an optional hook for output sanitization):
+All adapters inherit from `ToolAdapter` in `ether.registry.adapter` and implement three core methods (plus an optional hook for output sanitization):
 
 ```python
 """<Tool Name> adapter."""
 
 import json
+import re
 import shlex
-import shutil
 from typing import Any, AsyncIterator, Dict, List, Optional
 
-from cyguide.engine.adapter import ToolAdapter
-from cyguide.engine.wordlists import substitute_wordlist_macros
-from cyguide.schemas.base import BaseFinding
-from cyguide.schemas.vulnerability import AuditMisconfig
-from cyguide.schemas.web import WebEndpoint
+from ether.registry.adapter import ToolAdapter
+from ether.registry.wordlists import substitute_wordlist_macros
+from ether.schemas.base import BaseFinding
+from ether.schemas.network import NetworkService
+from ether.schemas.web import WebEndpoint
 
 
 class ExampleAdapter(ToolAdapter):
     """Adapter for <tool_name>."""
 
+    execution_tier = "subprocess"
+
     def validate_install(self) -> bool:
         """Verify binary is present in system PATH (or Python dependency is importable)."""
-        return shutil.which("<binary_name>") is not None
+        return self.is_binary_available("<binary_name>")
 
     def sanitize_output(self, raw_stdout: str) -> str:
         """
-        Strip tool-specific ASCII banners, progress lines, or noisy output before LLM prompting.
-        Conserves prompt tokens and prevents local AI models from hallucinating on ASCII art.
+        Strip tool-specific ASCII banners, progress lines, or noisy output before AI prompting.
+        Conserves prompt tokens and prevents LLMs from hallucinating on ASCII art.
         """
         lines = []
         for line in raw_stdout.splitlines():
             s = line.strip()
             # Strip tool-specific ASCII art, progress meters, or loading logs:
-            if s.startswith("::") or "Progress: [" in s or s.startswith("____"):
+            if s.startswith("::") or "Progress: [" in s or s.startswith("____") or s.startswith("====="):
                 continue
             lines.append(line)
         return "\n".join(lines)
 
     def build_command(self, target: BaseFinding, params: Dict[str, Any]) -> List[str]:
         """Construct CLI arguments safely as an argument list (preventing shell injection)."""
-        # 1. Extract target identifiers
-        url = target.pik.get("url") or target.data.get("url")
-        if not url:
-            raise ValueError(f"Target finding {target.schema_type} missing valid URL.")
+        # 1. Extract target identifiers using ToolAdapter helper methods
+        target_val = (
+            self.extract_url(target)
+            or self.extract_host(target)
+            or self.extract_domain(target)
+        )
+        if not target_val:
+            raise ValueError(f"Target finding {target.schema_type} missing valid target identifier.")
 
         # 2. Process user flags and expand wordlist macros
         raw_flags = params.get("raw_flags", "").strip()
@@ -152,7 +189,7 @@ class ExampleAdapter(ToolAdapter):
 
         # 3. Enforce programmatic non-interactive & structured output flags
         if "-u" not in flag_args:
-            args.extend(["-u", url])
+            args.extend(["-u", target_val])
         if "-oJ" not in flag_args and "--json" not in flag_args:
             args.append("--json")
 
@@ -167,7 +204,7 @@ class ExampleAdapter(ToolAdapter):
         if not cleaned:
             return
 
-        host_ip = target.pik.get("host_ip") or target.pik.get("ip") or target.data.get("host_ip")
+        host_ip = self.extract_host(target)
 
         # 1. Parse JSON / JSONL output
         for line in cleaned.splitlines():
@@ -192,25 +229,37 @@ class ExampleAdapter(ToolAdapter):
 
 ---
 
-## 4. Core Implementation Rules & Invariants
+## 5. Built-in `ToolAdapter` Helper Methods
 
-### 4.1 Command Construction Safety Contract
+All adapters have access to foundational helper methods provided by `ToolAdapter`:
+
+* **`self.extract_url(target)`**: Resolves a normalized `http://` or `https://` URL from `web.endpoint`, `network.service`, `network.host`, or `dns.record` findings.
+* **`self.extract_host(target)`**: Resolves target IP address or hostname from any finding type.
+* **`self.extract_domain(target)`**: Resolves target domain name from `domain.info`, `dns.record`, or `web.*` findings.
+* **`self.extract_port(target)`**: Resolves integer port number from `network.service` or finding PIK/data.
+* **`self.strip_ansi(text)`**: Strips ANSI escape codes from stdout/stderr.
+* **`self.is_binary_available(binary)`**: Cached lookup checking if a tool binary exists in the OS `PATH`.
+
+---
+
+## 6. Core Implementation Rules & Invariants
+
+### 6.1 Command Construction Safety Contract
 * **Return `List[str]` only**: `build_command()` must always construct and return a `List[str]`.
 * **Zero shell interpolation**: Never use shell string concatenation (e.g. `f"nmap {ip}"`), and never invoke subshells with `shell=True`, `os.system`, `subprocess.getoutput`, or `asyncio.create_subprocess_shell`. All arguments must be separated cleanly into token elements.
 * **Non-interactive execution**: Always enforce non-interactive flags (`--batch`, `-oJ`, `-q`, `-silent`, `--noninteractive`) so subprocesses never hang waiting for stdin.
 
-### 4.2 Non-Zero Exit Code Resilience Contract
-* **Security tool exit code realities**: Security scanners and enumeration tools frequently terminate with non-zero exit codes during normal, productive operations:
+### 6.2 Non-Zero Exit Code Resilience Contract
+* **Security tool exit code realities**: Security scanners frequently terminate with non-zero exit codes during normal, productive operations:
   - `nikto`: Exits with code `1` whenever web server vulnerabilities or misconfigurations are discovered.
   - `nuclei`: Exits with code `1` or `2` when vulnerabilities are matched or network timeouts occur.
   - `nmap`: Exits with non-zero codes on target connection timeouts or partial network unreachable states.
 * **Parsing Invariant**: The adapter's `parse_output()` method **must parse valid stdout and yield findings regardless of the process exit code**. Never discard output or fail silently simply because the return code was non-zero.
 
-### 4.3 Output Sanitization (`sanitize_output`) Standards
-* **Why sanitize?**: High-speed scanners (`ffuf`, `nuclei`, `subfinder`, `gobuster`) output large ASCII art headers (figlet banners), terminal progress indicators (`
-`), and redundant diagnostic statistics. When scan logs are fed to the AI Explainer/Tutor, these noise tokens consume prompt token context and can cause local LLMs (e.g. Ollama 8B) to hallucinate.
+### 6.3 Output Sanitization (`sanitize_output`) Standards
+* **Why sanitize?**: High-speed scanners (`ffuf`, `nuclei`, `subfinder`, `gobuster`) output large ASCII art headers (figlet banners), terminal progress indicators (`\r`), and redundant diagnostic statistics. When scan logs are fed to AI agents, these noise tokens consume prompt token context and can cause models to hallucinate.
 * **Mechanism**:
-  - The CyGuide core engine automatically strips ANSI color escape codes from stdout.
+  - The Ether core engine automatically strips ANSI color escape codes from stdout.
   - The core engine then calls `adapter.sanitize_output(raw_stdout)` before presenting output in briefings or prompts.
   - In `sanitize_output()`, strip:
     1. Figlet / ASCII art logos (e.g. lines starting with `::`, `___`, `====`, or containing `v2.x.x`).
@@ -218,7 +267,7 @@ class ExampleAdapter(ToolAdapter):
     3. Redundant separator lines.
   - Keep actual findings, endpoints, status codes, and scan summaries intact.
 
-### 4.4 Streaming JSON & Partial Slice Extraction
+### 6.4 Streaming JSON & Partial Slice Extraction
 Modern security tools output structured JSON or JSONL. When tools prepend ASCII banners or status text before valid JSON, implement slice extraction:
 ```python
 start = cleaned.find("{")
@@ -227,20 +276,15 @@ if start != -1 and end != -1 and end > start:
     data = json.loads(cleaned[start : end + 1])
 ```
 
-### 4.5 Deterministic Graph Auto-Wiring & PIK Keys
-Every finding model inherits from `BaseFinding` and utilizes Primary Identification Keys (PIKs):
+### 6.5 Deterministic Graph Auto-Wiring & PIK Keys
+Every finding model inherits from `BaseFinding` and utilizes Primary Identity Keys (PIKs):
 * Extract the target's primary keys (`host_ip`, `ip`, `port`, `url`, `domain`, `cve_id`) from `target.pik` or `target.data`.
 * Pass these keys to the `.create(...)` factory of child findings.
-* This guarantees that the SQLite entity graph auto-wires parent and child entities deterministically.
-
-### 4.6 Pure-Python Adapters
-For tools implemented directly in Python (e.g. `dnspython`):
-* `validate_install()` verifies the Python package is importable (`importlib.util.find_spec(...)`).
-* `build_command()` invokes `[sys.executable, "-m", "tools.<tool_name>.cli", ...]`.
+* This guarantees that the deterministic SQLite graph auto-wires parent and child entities and computes deterministic SHA-256 node IDs.
 
 ---
 
-## 5. Hermetic Test Fixture & Parser Test Suite
+## 7. Hermetic Test Fixture & Parser Test Suite
 
 Every adapter must have a hermetic unit test that runs in CI without requiring the real security binary to be installed on the host:
 
@@ -256,34 +300,59 @@ Every adapter must have a hermetic unit test that runs in CI without requiring t
 
 ---
 
-## 6. Ecosystem Registration Checklist
+## 8. Ecosystem Registration Checklist
 
 When creating or significantly updating an adapter, update all corresponding touchpoints across the repository:
 
 | Component | Target File | Required Update |
 | :--- | :--- | :--- |
-| **Diagnostics** | `cyguide/engine/diagnostics.py` | Add package manager installation hint to `INSTALLATION_HINTS`. |
+| **Diagnostics** | `src/ether/core/diagnostics.py` | Add package manager installation hint to `INSTALLATION_HINTS`. |
 | **System Installer** | `scripts/install_deps.sh` | Add tool to apt, pacman, dnf, zypper, apk, and brew; add binary release installer function (`install_<tool>_release`); update `verify_tools`. |
-| **Docker Image** | `Dockerfile` | Add package installation or binary release download to container build; copy `assets/ assets/`. |
+| **Docker Image** | `Dockerfile` | Add package installation or binary release download to container build; copy assets. |
 | **Mock Fixture** | `tests/fixtures/mock_tools/<tool>.(json|jsonl|txt)` | Raw sample output fixture for hermetic tests. |
 | **Parser Tests** | `tests/unit/test_parsers/test_<tool>_parser.py` | Unit tests verifying `validate_install`, `build_command`, `parse_output`, and `sanitize_output`. |
-| **Schema Registry** | `scripts/generate_schema_registry.py` | If emitting any new finding schemas, update parent/association heuristics and run `--check`. |
-| **Documentation** | `README.md`, `docs/user/USER_MANUAL.md` | Add the tool to the supported security tools list and package installation guides. |
+| **Universal Fuzzing**| `tests/unit/test_parsers/test_fuzz_all_adapters.py` | Automatically tests adapter against 4 adversarial streams (ANSI, 20k tokens, truncated JSON, null bytes). |
+| **Documentation** | `README.md` | Add the tool to the supported security tools matrix and package installation guides. |
 
 ---
 
-## 7. Reference Tool Matrix
+## 9. Reference Tool Matrix (12 Production Adapters in Ether)
 
-The 9 production adapters in CyGuide serve as standard reference implementations:
+The 12 production adapters in Ether serve as standard reference implementations:
 
-| Tool Name | Binary / Module | Primary Finding Schemas Emitted | Category | Reference Source |
+| Tool Name | Binary / Module | Primary Finding Schemas Emitted | Execution Tier | Reference Source |
 | :--- | :--- | :--- | :--- | :--- |
-| **nmap** | `nmap` | `network.host`, `network.service` | Network Discovery & Port Scanning | `tools/nmap/` |
-| **whois** | `whois` | `domain.info`, `network.netblock`, `network.host` | OSINT & Domain Intelligence | `tools/whois/` |
-| **gobuster** | `gobuster` | `web.endpoint` | Web Directory & DNS Brute-Forcing | `tools/gobuster/` |
-| **nikto** | `nikto` | `web.vulnerability`, `vulnerability.found` | Web Server Vulnerability Scanning | `tools/nikto/` |
-| **subfinder** | `subfinder` | `dns.record` | Passive Subdomain Enumeration | `tools/subfinder/` |
-| **dnspython** | Pure-Python (`dns.resolver`) | `dns.record` | DNS Resolution & Zone Transfers | `tools/dnspython/` |
-| **searchsploit** | `searchsploit` | `exploit.reference` | Exploit-DB Offline Querying | `tools/searchsploit/` |
-| **ffuf** | `ffuf` | `web.endpoint`, `audit.misconfig` | High-Performance Web Fuzzing | `tools/ffuf/` |
-| **nuclei** | `nuclei` | `web.technology`, `audit.misconfig`, `vulnerability.found` | Template-Based Vulnerability Scanning | `tools/nuclei/` |
+| **nmap** | `nmap` | `network.host`, `network.service` | Subprocess | `tools/nmap/` |
+| **whois** | `whois` | `domain.info`, `network.netblock`, `network.host` | Subprocess | `tools/whois/` |
+| **gobuster** | `gobuster` | `web.endpoint` | Subprocess | `tools/gobuster/` |
+| **nikto** | `nikto` | `web.vulnerability`, `vulnerability.found` | Subprocess | `tools/nikto/` |
+| **subfinder** | `subfinder` | `dns.record` | Subprocess | `tools/subfinder/` |
+| **dnspython** | Pure-Python (`dns.resolver`) | `dns.record` | Coroutine | `tools/dnspython/` |
+| **searchsploit** | `searchsploit` | `exploit.reference` | Subprocess | `tools/searchsploit/` |
+| **ffuf** | `ffuf` | `web.endpoint`, `audit.misconfig` | Subprocess | `tools/ffuf/` |
+| **nuclei** | `nuclei` | `web.technology`, `audit.misconfig`, `vulnerability.found` | Subprocess | `tools/nuclei/` |
+| **netexec** | `nxc` | `network.host`, `network.service`, `audit.misconfig`, `credential.found` | Subprocess | `tools/netexec/` |
+| **sqlmap** | `sqlmap` | `web.vulnerability`, `credential.found` | Subprocess | `tools/sqlmap/` |
+| **http_probe** | Pure-Python (`httpx`) | `web.endpoint`, `network.service`, `web.technology` | Coroutine | `tools/http_probe/` |
+
+---
+
+## 10. DevKit CLI Quick Reference
+
+```bash
+# Scaffold a new subprocess tool adapter
+ether-devkit new masscan --category "Network Reconnaissance" --categories recon network --accepts network.host --produces network.service
+
+# Scaffold a pure-Python coroutine adapter
+ether-devkit new custom_probe --tier coroutine --category "Web Reconnaissance" --accepts web.endpoint --produces web.technology
+
+# Validate a single manifest or tool adapter directory
+ether-devkit validate tools/nmap
+
+# Batch validate an entire tools directory
+ether-devkit validate tools/
+
+# Inspect registered schemas and wordlist tokens
+ether-devkit list-schemas
+ether-devkit list-wordlists
+```

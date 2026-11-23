@@ -3,19 +3,20 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cyguide-devkit"
-version = "0.1.0"
-description = "Scaffolding, schema validation, and authoring toolkit for CyGuide tool adapters"
+name = "ether-devkit"
+version = "0.2.0"
+description = "Scaffolding, schema validation, and authoring toolkit for Ether tool adapters"
 readme = "README.md"
-authors = [{ name = "CyGuide Team" }]
+authors = [{ name = "Harshwardhan Patil", email = "harshwardhan@h45sh.com" }]
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = []
 keywords = [
-    "cyguide",
+    "ether",
     "cybersecurity",
     "security-tools",
     "adapter-pattern",
+    "process-supervisor",
     "scaffolding",
     "validation",
     "agent-skills",
@@ -39,16 +40,18 @@ classifiers = [
 dev = [
     "pytest>=7.0",
     "pytest-asyncio",
+    "ruff",
 ]
 
 [project.urls]
-Homepage = "https://github.com/h45sh/cyguide"
-Repository = "https://github.com/h45sh/cyguide-devkit"
-Issues = "https://github.com/h45sh/cyguide-devkit/issues"
-Documentation = "https://github.com/h45sh/cyguide"
+Homepage = "https://github.com/h45sh/ether"
+Repository = "https://github.com/h45sh/ether-devkit"
+Issues = "https://github.com/h45sh/ether-devkit/issues"
+Documentation = "https://github.com/h45sh/ether"
 
 [project.scripts]
-cyguide-devkit = "cyguide_devkit.cli:main"
+ether-devkit = "ether_devkit.cli:main"
+cyguide-devkit = "ether_devkit.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -56,3 +59,5 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

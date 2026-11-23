@@ -5,6 +5,18 @@ one_line_summary = "{one_line_summary}"
 category = "{category}"
 categories = {categories}
 binary = "{binary}"
+execution_tier = "{execution_tier}"
+theory = """
+### Protocol Theory & Standards
+RFC specifications and wire-level protocol mechanisms implemented by {tool_title}.
+
+### Core Detection & Enumeration Mechanics
+* **Target Probing**: Interrogates active transport sockets and application banners.
+* **Payload Verification**: Inspects response codes, headers, and structured outputs.
+
+### Defensive Hardening & Remediation
+* Restrict unnecessary public exposure and enforce stateful firewall rules.
+"""
 
 [modes]
 learning = true

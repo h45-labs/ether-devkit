@@ -2,9 +2,8 @@
 
 import tempfile
 from pathlib import Path
-import pytest
 
-from cyguide_devkit.cli import main
+from ether_devkit.cli import main
 
 
 def test_cli_list_schemas(capsys):
@@ -38,7 +37,7 @@ def test_cli_batch_validate_success(capsys):
     with tempfile.TemporaryDirectory() as tmpdir:
         # Scaffold two valid tools
         main(["new", "toolone", "--target-dir", tmpdir])
-        main(["new", "tooltwo", "--target-dir", tmpdir])
+        main(["new", "tooltwo", "--tier", "coroutine", "--target-dir", tmpdir])
 
         # Add a non-adapter directory and a hidden/dunder directory
         tools_root = Path(tmpdir) / "tools"

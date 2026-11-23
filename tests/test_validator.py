@@ -2,12 +2,12 @@
 
 import tempfile
 from pathlib import Path
+
 import pytest
 
-from cyguide_devkit.validator import (
-    validate_manifest_content,
-    validate_manifest_file,
+from ether_devkit.validator import (
     validate_adapter_directory,
+    validate_manifest_content,
 )
 
 
@@ -17,9 +17,11 @@ def test_valid_manifest_content():
 name = "testtool"
 description = "A comprehensive test tool"
 one_line_summary = "test tool summary"
-category = "Network Discovery"
+category = "Network Reconnaissance"
 categories = ["network"]
 binary = "testtool"
+execution_tier = "subprocess"
+theory = "RFC 793 compliance"
 
 [modes]
 learning = true
@@ -46,9 +48,61 @@ explanation = "Detailed explanation"
 packet_wire_summary = "SYN -> ACK"
 remediation = "Fix ports"
 """
-    result, data = validate_manifest_content(content)
+    result, _data = validate_manifest_content(content)
     assert result.is_valid
     assert len(result.errors) == 0
+
+
+def test_valid_coroutine_manifest_content():
+    content = """
+[meta]
+name = "coroutinetool"
+description = "A pure-Python coroutine tool"
+one_line_summary = "pure python discovery engine"
+category = "Web Reconnaissance"
+categories = ["web", "recon"]
+binary = ""
+execution_tier = "coroutine"
+
+[modes]
+learning = true
+power = true
+
+[input]
+accepts = ["web.endpoint"]
+
+[output]
+produces = ["web.endpoint"]
+"""
+    result, _data = validate_manifest_content(content)
+    assert result.is_valid
+    assert len(result.errors) == 0
+
+
+def test_invalid_execution_tier():
+    content = """
+[meta]
+name = "badtier"
+description = "Bad tier tool"
+one_line_summary = "summary"
+category = "Network"
+categories = ["network"]
+binary = "badtier"
+execution_tier = "quantum"
+
+[modes]
+learning = false
+power = false
+
+[input]
+accepts = ["network.host"]
+
+[output]
+produces = ["network.service"]
+"""
+    result, _ = validate_manifest_content(content)
+    assert not result.is_valid
+    assert any("execution_tier ('quantum') must be one of" in e for e in result.errors)
 
 
 def test_invalid_manifest_missing_meta():
@@ -68,7 +122,7 @@ def test_invalid_difficulty():
 name = "testtool"
 description = "A test tool"
 one_line_summary = "test summary"
-category = "Network Discovery"
+category = "Network Reconnaissance"
 categories = ["network"]
 binary = "testtool"
 
@@ -247,18 +301,18 @@ class UnsafeToolAdapter:
         assert any("invokes unsafe shell execution" in e for e in res.errors)
 
 
-def test_validate_adapter_ignores_helper_classes():
+def test_validate_adapter_catches_deprecated_cyguide_import():
     with tempfile.TemporaryDirectory() as tmpdir:
         tool_dir = Path(tmpdir)
         (tool_dir / "__init__.py").write_text("", encoding="utf-8")
         (tool_dir / "manifest.toml").write_text("""
 [meta]
-name = "helpertool"
-description = "Helper tool"
+name = "legacytool"
+description = "Legacy import test tool"
 one_line_summary = "test summary"
 category = "Network"
 categories = ["network"]
-binary = "helpertool"
+binary = "legacytool"
 
 [modes]
 learning = true
@@ -272,17 +326,66 @@ produces = ["network.service"]
 """, encoding="utf-8")
 
         (tool_dir / "adapter.py").write_text("""
-class ParseState:
-    '''Helper state class with no adapter methods.'''
-    count = 0
+from cyguide.engine.adapter import ToolAdapter
 
-class HelperToolAdapter:
+class LegacyToolAdapter(ToolAdapter):
     def validate_install(self): return True
-    def build_command(self, target, params): return ["helpertool"]
+    def build_command(self, target, params): return ["legacytool"]
     async def parse_output(self, raw_stdout, target, context=None): pass
 """, encoding="utf-8")
 
         res = validate_adapter_directory(tool_dir)
+        assert not res.is_valid
+        assert any("deprecated namespace 'cyguide.engine.adapter'" in e for e in res.errors)
+
+
+def test_validate_coroutine_adapter_passes():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tool_dir = Path(tmpdir)
+        (tool_dir / "__init__.py").write_text("", encoding="utf-8")
+        (tool_dir / "manifest.toml").write_text("""
+[meta]
+name = "coroutinetool"
+description = "Coroutine test tool"
+one_line_summary = "test summary"
+category = "Network"
+categories = ["network"]
+binary = ""
+execution_tier = "coroutine"
+
+[modes]
+learning = true
+power = true
+
+[input]
+accepts = ["network.host"]
+
+[output]
+produces = ["network.service"]
+""", encoding="utf-8")
+
+        (tool_dir / "adapter.py").write_text("""
+from ether.registry.adapter import ToolAdapter
+
+class CoroutineToolAdapter(ToolAdapter):
+    execution_tier = "coroutine"
+    def validate_install(self): return True
+    async def execute_action(self, target, params, context): yield target
+""", encoding="utf-8")
+
+        res = validate_adapter_directory(tool_dir)
         assert res.is_valid
-        # ParseState should not produce missing method warnings
-        assert not any("ParseState" in w for w in res.warnings)
+
+
+def test_validate_real_ether_tools():
+    """Verify that all production tools in ether/tools pass validation without errors."""
+    ether_tools = Path("/home/harsh/Documents/ether/tools")
+    if not ether_tools.exists():
+        pytest.skip("Ether tools directory not found")
+
+    candidates = [p for p in ether_tools.iterdir() if p.is_dir() and not p.name.startswith((".", "__"))]
+    assert len(candidates) >= 12
+
+    for tool_dir in candidates:
+        res = validate_adapter_directory(tool_dir)
+        assert res.is_valid, f"Tool {tool_dir.name} failed validation with errors: {res.errors}"

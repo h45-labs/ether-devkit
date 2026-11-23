@@ -1,11 +1,10 @@
-"""Scaffolding and generation logic for CyGuide tool adapters."""
+"""Scaffolding and generation logic for Ether tool adapters."""
 
 import json
-from pathlib import Path
 import re
-from typing import Dict, List, Optional, Tuple
+from pathlib import Path
 
-from cyguide_devkit.schemas import SUPPORTED_SCHEMAS
+from ether_devkit.schemas import VALID_TIERS
 
 
 def to_pascal_case(name: str) -> str:
@@ -14,28 +13,28 @@ def to_pascal_case(name: str) -> str:
     return "".join(word.capitalize() for word in clean.split())
 
 
-def get_schema_import_info(produces: List[str]) -> Tuple[str, str]:
+def get_schema_import_info(produces: list[str]) -> tuple[str, str]:
     """Return appropriate schema import lines and finding instantiation yield snippet."""
     imports = []
     yield_lines = []
 
     if any(p.startswith("web.") for p in produces):
-        imports.append("from cyguide.schemas.web import WebEndpoint")
+        imports.append("from ether.schemas.web import WebEndpoint")
         yield_lines.append(
             'yield WebEndpoint.create(\n                url=item.get("target") or item.get("url") or f"http://{host_ip}",\n                host_ip=host_ip,\n                status_code=int(item.get("status", 200)),\n            )'
         )
     elif any(p.startswith("network.") for p in produces):
-        imports.append("from cyguide.schemas.network import NetworkService")
+        imports.append("from ether.schemas.network import NetworkService")
         yield_lines.append(
             'yield NetworkService.create(\n                host_ip=host_ip or "127.0.0.1",\n                port=int(item.get("port", 80)),\n                protocol=item.get("protocol", "tcp"),\n                service_name=item.get("service", "unknown"),\n            )'
         )
-    elif any(p.startswith("vulnerability.") or p.startswith("audit.") for p in produces):
-        imports.append("from cyguide.schemas.vulnerability import AuditMisconfig")
+    elif any(p.startswith(("vulnerability.", "audit.")) for p in produces):
+        imports.append("from ether.schemas.vulnerability import AuditMisconfig")
         yield_lines.append(
             'yield AuditMisconfig.create(\n                target=item.get("target", str(host_ip)),\n                check_id=item.get("check_id", "detected-issue"),\n                title=item.get("title", "Discovered Issue"),\n                severity=item.get("severity", "medium"),\n                host_ip=host_ip,\n            )'
         )
     else:
-        imports.append("from cyguide.schemas.base import BaseFinding")
+        imports.append("from ether.schemas.base import BaseFinding")
         yield_lines.append(
             'yield BaseFinding(\n                schema_type=item.get("schema_type", "'
             + (produces[0] if produces else "network.host")
@@ -50,16 +49,21 @@ def get_schema_import_info(produces: List[str]) -> Tuple[str, str]:
 def scaffold_adapter(
     tool_name: str,
     target_root: Path,
-    binary: Optional[str] = None,
-    category: str = "Network Discovery",
-    categories: Optional[List[str]] = None,
-    accepts: Optional[List[str]] = None,
-    produces: Optional[List[str]] = None,
+    tier: str = "subprocess",
+    binary: str | None = None,
+    category: str = "Network Reconnaissance",
+    categories: list[str] | None = None,
+    accepts: list[str] | None = None,
+    produces: list[str] | None = None,
     target_flag: str = "-t",
-) -> Dict[str, Path]:
+) -> dict[str, Path]:
     """Scaffold complete tool adapter files into target directory."""
+    if tier not in VALID_TIERS:
+        raise ValueError(f"Invalid execution tier '{tier}'. Must be one of {sorted(VALID_TIERS)}")
+
     tool_slug = tool_name.strip().lower().replace("-", "_")
-    binary_name = binary or tool_slug
+    execution_tier = tier
+    binary_name = "" if execution_tier == "coroutine" else (binary or tool_slug)
     class_name = f"{to_pascal_case(tool_slug)}Adapter"
     categories_list = categories or ["network", "recon"]
     accepts_list = accepts or ["network.host"]
@@ -74,7 +78,11 @@ def scaffold_adapter(
     schema_imports, primary_yield = get_schema_import_info(produces_list)
 
     # 1. Render manifest.toml
-    default_flags_json = json.dumps([target_flag, "{target}", "--json"]) if target_flag else json.dumps(["{target}"])
+    if target_flag:
+        default_flags_json = json.dumps([target_flag, "{target}", "--json"])
+    else:
+        default_flags_json = json.dumps(["{target}"])
+
     rendered_manifest = manifest_tmpl.format(
         tool_name=tool_slug,
         tool_title=to_pascal_case(tool_slug),
@@ -83,20 +91,28 @@ def scaffold_adapter(
         category=category,
         categories=json.dumps(categories_list),
         binary=binary_name,
+        execution_tier=execution_tier,
         accepts=json.dumps(accepts_list),
         produces=json.dumps(produces_list),
         default_flags=default_flags_json,
     )
 
     # 2. Render adapter.py
+    if execution_tier == "coroutine":
+        validate_install_body = '        return True'
+    else:
+        validate_install_body = f'        return self.is_binary_available("{binary_name}")'
+
     rendered_adapter = adapter_tmpl.format(
         tool_name=tool_slug,
         tool_title=to_pascal_case(tool_slug),
         class_name=class_name,
         binary=binary_name,
+        execution_tier=execution_tier,
         target_flag=target_flag,
         schema_imports=schema_imports,
         primary_finding_yield=primary_yield,
+        validate_install_body=validate_install_body,
     )
 
     # 3. Render test file

@@ -1,25 +1,38 @@
-# CyGuide DevKit (`cyguide-devkit`)
+# Ether DevKit (`ether-devkit`)
 
-An independent developer toolkit, CLI utility, and agent skill for authoring, scaffolding, validating, and testing production-grade tool adapters for **[CyGuide](https://github.com/h45sh/cyguide)**.
+[![CI](https://github.com/h45sh/ether-devkit/actions/workflows/ci.yml/badge.svg)](https://github.com/h45sh/ether-devkit/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/ether-devkit.svg)](https://pypi.org/project/ether-devkit/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+An independent developer toolkit, CLI utility, and agent skill for authoring, scaffolding, validating, and testing production-grade tool adapters and kernel extensions for **[Ether](https://github.com/h45sh/ether)**.
 
 ---
 
 ## Overview
 
-CyGuide adheres to the **Smart Adapter / Stupid Framework** architecture. The core application engine (`cyguide/engine`) manages process execution, deterministic graph persistence, and user interfaces without hardcoding tool-specific execution flags or stdout parsing.
+**Ether** is a headless, reactive process supervisor, AST validator, and deterministic graph telemetry engine for cybersecurity tooling and autonomous AI agents. Ether strictly adheres to the **Smart Adapter / Simple Core** and **Deep Modules** architecture:
 
-Every tool plugin lives in its own self-contained directory:
+* **Strict Headless Invariant:** Zero UI code, zero Textual imports, zero presentation widgets. Ether is an engine and kernel, not an interactive GUI application.
+* **Smart Adapter / Simple Core:** The core kernel manages process lifecycles, streaming ring buffers, disk log spooling, and deterministic SQLite graph persistence without hardcoding tool-specific execution flags or stdout parsing.
+* **Two Execution Tiers:**
+  * **Tier A: Coroutine (`execution_tier = "coroutine"`)**: Zero-binary, in-process asynchronous tools (e.g., `dnspython`, `http_probe`).
+  * **Tier B: Subprocess (`execution_tier = "subprocess"`, Default)**: Standard security binaries in the host `PATH` (e.g., `nmap`, `ffuf`, `nuclei`).
+
+Every tool plugin in Ether resides in its own self-contained directory:
+
 ```text
 tools/<tool_name>/
 ├── __init__.py
-├── manifest.toml         # Declarative contracts, parameters, curriculum recipes, protocol theory
+├── manifest.toml         # Declarative contracts, parameters, curriculum recipes, RFC theory
 ├── adapter.py            # ToolAdapter (validate_install, build_command, parse_output, sanitize_output)
 └── cli.py                # (Optional) Pure-Python CLI entry point for bundled utilities
 ```
 
-This project (`cyguide-devkit`) provides:
-1. **A Standalone CLI Tool**: Scaffolds new adapters, performs static AST & schema validation, validates entire directories of adapters in batch mode, and inspects schemas/wordlists.
-2. **An Agent Skill (`SKILL.md`)**: Designed for AI coding assistants (Antigravity, Claude, Codex, Gemini) to author deep, curriculum-grade tool adapters strictly obeying CyGuide invariants.
+This project (`ether-devkit`) provides:
+
+1. **A Standalone CLI Tool (`ether-devkit`)**: Scaffolds new adapters (supporting both subprocess and coroutine tiers), performs static AST & schema validation, validates entire directories of adapters in batch mode, and inspects schemas/wordlists.
+2. **An Agent Skill (`SKILL.md`)**: Designed for AI coding assistants (Antigravity, Claude Code, Cursor, Codex, Gemini) to author deep, RFC-grade tool adapters strictly obeying Ether invariants.
 
 ---
 
@@ -27,38 +40,49 @@ This project (`cyguide-devkit`) provides:
 
 ### DevKit CLI Tool
 
-Install directly with `pip` or use locally in editable mode:
+Install directly with `pipx` (recommended) or `pip`:
 
 ```bash
 # With pipx (recommended for standalone CLI usage):
-pipx install git+https://github.com/h45sh/cyguide-devkit.git
+pipx install git+https://github.com/h45sh/ether-devkit.git
 
 # Or with pip:
-pip install git+https://github.com/h45sh/cyguide-devkit.git
+pip install git+https://github.com/h45sh/ether-devkit.git
 
 # Or clone and install locally in editable mode:
-git clone https://github.com/h45sh/cyguide-devkit.git
-cd cyguide-devkit
+git clone https://github.com/h45sh/ether-devkit.git
+cd ether-devkit
 pip install -e ".[dev]"
 ```
 
-Requires **Python 3.11+** (uses built-in `tomllib` with zero external runtime dependencies).
+Requires **Python 3.11+** (uses standard library `tomllib` and `ast` with zero external runtime dependencies).
 
 ---
 
 ## CLI Usage
 
 ### 1. Scaffold a New Adapter
-Quickly bootstrap an adapter directory, manifest, parser implementation, sample fixture, and hermetic pytest suite:
+
+Quickly bootstrap an adapter directory, declarative manifest, parser implementation, sample fixture, and hermetic pytest suite:
 
 ```bash
-cyguide-devkit new masscan \
-  --target-dir /path/to/cyguide \
-  --category "Network Discovery" \
+# Standard Subprocess tool adapter:
+ether-devkit new masscan \
+  --target-dir /path/to/ether \
+  --category "Network Reconnaissance" \
   --categories network portscan recon \
   --accepts network.netblock network.host \
   --produces network.service \
   --target-flag "-p"
+
+# Pure-Python Coroutine tool adapter (zero binary):
+ether-devkit new custom_probe \
+  --target-dir /path/to/ether \
+  --tier coroutine \
+  --category "Web Reconnaissance" \
+  --categories web recon \
+  --accepts web.endpoint \
+  --produces web.technology
 ```
 
 Files generated:
@@ -73,79 +97,85 @@ Files generated:
 #### Single Adapter Directory or Manifest:
 ```bash
 # Validate a specific tool directory
-cyguide-devkit validate /path/to/cyguide/tools/ffuf
+ether-devkit validate /path/to/ether/tools/nmap
 
 # Validate a single manifest.toml file
-cyguide-devkit validate /path/to/cyguide/tools/nmap/manifest.toml
+ether-devkit validate /path/to/ether/tools/nmap/manifest.toml
 ```
 
 #### Batch Validation:
 Validate an entire collection of tool plugins in one shot (automatically skipping hidden or `__pycache__` directories):
+
 ```bash
-cyguide-devkit validate /path/to/cyguide/tools
+ether-devkit validate /path/to/ether/tools
 ```
 
 Sample output:
 ```text
-[*] Running batch validation across 9 candidate tool adapter(s) in: /path/to/cyguide/tools
+[*] Running batch validation across 12 candidate tool adapter(s) in: /path/to/ether/tools
 ================================================================================
 Tool Adapter             | Status   | Errors   | Warnings
 --------------------------------------------------------------------------------
 dnspython                | PASS     | 0        | 0       
 ffuf                     | PASS     | 0        | 0       
 gobuster                 | PASS     | 0        | 0       
+http_probe               | PASS     | 0        | 0       
+netexec                  | PASS     | 0        | 0       
 nikto                    | PASS     | 0        | 0       
 nmap                     | PASS     | 0        | 0       
 nuclei                   | PASS     | 0        | 0       
 searchsploit             | PASS     | 0        | 0       
+sqlmap                   | PASS     | 0        | 0       
 subfinder                | PASS     | 0        | 0       
 whois                    | PASS     | 0        | 0       
 --------------------------------------------------------------------------------
-Total: 9 | Passed: 9 | Failed: 0
+Total: 12 | Passed: 12 | Failed: 0
 ================================================================================
 
 [✓] All adapters in batch strictly passed validation!
 ```
 
 ### 3. List Registered Finding Schemas
-Display all valid finding schemas, primary identification keys (PIKs), and parent associations:
+Display all 18 valid Ether finding schemas, primary identity keys (PIKs), and parent graph associations:
 
 ```bash
-cyguide-devkit list-schemas
+ether-devkit list-schemas
 ```
 
 ### 4. List Supported Wordlist Macros
 Display available centralized wordlist tokens:
 
 ```bash
-cyguide-devkit list-wordlists
+ether-devkit list-wordlists
 ```
 
 ---
 
 ## Core Contracts & Invariants
 
-* **Command Construction Safety**: `build_command()` must construct and return a `List[str]`. Never concatenate raw shell strings or pass `shell=True`.
+* **Command Construction Safety**: `build_command()` must construct and return a `List[str]`. Never concatenate raw shell strings or pass `shell=True`. Never invoke `os.system` or `subprocess.getoutput`.
+* **Two Execution Tiers**: Native support for Tier A coroutines (`execution_tier = "coroutine"`) and Tier B subprocesses (`execution_tier = "subprocess"`).
 * **Non-Zero Exit Code Resilience**: Security scanners frequently terminate with exit status 1 or 2 when findings are detected. Adapters must parse stdout and emit findings regardless of the exit code.
-* **Output Sanitization Hook (`sanitize_output`)**: Strips ASCII art logos (figlet banners), carriage return progress meters (`\r`), and noisy headers before feeding scan logs to the AI tutor, conserving LLM prompt tokens.
+* **Output Sanitization Hook (`sanitize_output`)**: Strips ASCII art logos (figlet banners), carriage return progress meters (`\r`), and noisy headers before feeding scan logs to AI agents, conserving LLM prompt tokens.
+* **Primary Identity Keys (PIK)**: Node IDs are deterministic SHA-256 hashes of `(schema_type + sorted_pik)`. Parent and child entities auto-wire deterministically in the entity graph.
 * **Hermetic Tests**: Every adapter must include unit tests running against raw fixtures in `tests/fixtures/mock_tools/` without needing the security binary installed.
 
 ---
 
 ## Using as an Agent Skill
 
-Install the skill into your AI coding assistant (Antigravity, Claude Code, Cursor, Windsurf, Gemini, etc.) using one of the single-command options below:
+Install the skill into your AI coding assistant (Antigravity, Claude Code, Cursor, Windsurf, Codex, Gemini) using one of the single-command options below:
 
 ### Option 1: Via Skills CLI (`npx skills`) — Recommended
 
 Install globally for all detected coding agents:
 ```bash
-npx skills add h45sh/cyguide-devkit -g -y
+npx skills add h45sh/ether-devkit -g -y
 ```
 
 Or install locally in your current project repository:
 ```bash
-npx skills add h45sh/cyguide-devkit -y
+npx skills add h45sh/ether-devkit -y
 ```
 
 ### Option 2: Single-Command Download (`curl`)
@@ -153,17 +183,15 @@ npx skills add h45sh/cyguide-devkit -y
 Download `SKILL.md` directly into the agent skills directory without Node/npm:
 
 ```bash
-# Global agent configuration (~/.agents/skills/cyguide-devkit/SKILL.md):
-curl -sSL --create-dirs https://raw.githubusercontent.com/h45sh/cyguide-devkit/main/SKILL.md -o ~/.agents/skills/cyguide-devkit/SKILL.md
+# Global agent configuration (~/.agents/skills/ether-devkit/SKILL.md):
+curl -sSL --create-dirs https://raw.githubusercontent.com/h45sh/ether-devkit/main/SKILL.md -o ~/.agents/skills/ether-devkit/SKILL.md
 
-# Or local project directory (.agents/skills/cyguide-devkit/SKILL.md):
-curl -sSL --create-dirs https://raw.githubusercontent.com/h45sh/cyguide-devkit/main/SKILL.md -o .agents/skills/cyguide-devkit/SKILL.md
+# Or local project directory (.agents/skills/ether-devkit/SKILL.md):
+curl -sSL --create-dirs https://raw.githubusercontent.com/h45sh/ether-devkit/main/SKILL.md -o .agents/skills/ether-devkit/SKILL.md
 ```
 
 ### Manual Installation
-Alternatively, copy or link `SKILL.md` manually to your agent skills directory (`~/.agents/skills/cyguide-devkit/SKILL.md` or `.agents/skills/cyguide-devkit/SKILL.md`).
-
-The skill provides exhaustive instructions on non-interactive flags, streaming JSON parsing, wordlist substitution, graph relationship auto-wiring, AI explainer category directives, output sanitization hooks (`sanitize_output`), and the repository ecosystem checklist.
+Alternatively, copy or link `SKILL.md` manually to your agent skills directory (`~/.agents/skills/ether-devkit/SKILL.md` or `.agents/skills/ether-devkit/SKILL.md`).
 
 ---
 
@@ -179,4 +207,4 @@ pytest tests/
 
 ## License
 
-MIT
+MIT © [Harshwardhan Patil](https://github.com/h45sh)

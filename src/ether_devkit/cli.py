@@ -1,22 +1,23 @@
-"""Command-line interface for cyguide-devkit."""
+"""Command-line interface for ether-devkit."""
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
-from cyguide_devkit.generator import scaffold_adapter
-from cyguide_devkit.schemas import SUPPORTED_SCHEMAS, SUPPORTED_WORDLISTS
-from cyguide_devkit.validator import validate_adapter_directory, validate_manifest_file
+from ether_devkit.generator import scaffold_adapter
+from ether_devkit.schemas import SUPPORTED_SCHEMAS, SUPPORTED_WORDLISTS
+from ether_devkit.validator import validate_adapter_directory, validate_manifest_file
 
 
 def cmd_new(args: argparse.Namespace) -> int:
     """Handle 'new' subcommand."""
     target_root = Path(args.target_dir).resolve()
-    print(f"[*] Scaffolding CyGuide adapter for '{args.tool_name}' into: {target_root}")
+    print(f"[*] Scaffolding Ether adapter for '{args.tool_name}' (tier: {args.tier}) into: {target_root}")
 
     paths = scaffold_adapter(
         tool_name=args.tool_name,
         target_root=target_root,
+        tier=args.tier,
         binary=args.binary,
         category=args.category,
         categories=args.categories,
@@ -33,7 +34,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     print(f"  1. Edit {paths['manifest']} to refine recipes and protocol theory.")
     print(f"  2. Edit {paths['adapter']} to implement tool-specific parsing logic.")
     print(f"  3. Replace sample fixture in {paths['fixture']} with real tool output.")
-    print(f"  4. Run validation: cyguide-devkit validate {paths['manifest'].parent}")
+    print(f"  4. Run validation: ether-devkit validate {paths['manifest'].parent}")
     print(f"  5. Run pytest: pytest {paths['test']}")
     return 0
 
@@ -131,7 +132,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
 def cmd_list_schemas(args: argparse.Namespace) -> int:
     """Handle 'list-schemas' subcommand."""
     print("===============================================================================")
-    print(" CyGuide Registered Finding Schemas")
+    print(" Ether Registered Finding Schemas")
     print("===============================================================================")
     print(f"{ 'Schema Type' :<22} | { 'Parent Finding' :<28} | { 'PIK Fields' }")
     print("-" * 79)
@@ -144,7 +145,7 @@ def cmd_list_schemas(args: argparse.Namespace) -> int:
 def cmd_list_wordlists(args: argparse.Namespace) -> int:
     """Handle 'list-wordlists' subcommand."""
     print("===============================================================================")
-    print(" CyGuide Centralized Wordlist Macro Tokens")
+    print(" Ether Centralized Wordlist Macro Tokens")
     print("===============================================================================")
     print(f"{ 'Macro Token' :<30} | { 'Description' }")
     print("-" * 79)
@@ -158,8 +159,8 @@ def cmd_list_wordlists(args: argparse.Namespace) -> int:
 def main(argv=None) -> int:
     """Entry point for CLI."""
     parser = argparse.ArgumentParser(
-        prog="cyguide-devkit",
-        description="Scaffolding and validation toolkit for CyGuide tool adapters",
+        prog="ether-devkit",
+        description="Scaffolding and validation toolkit for Ether tool adapters and OS extensions",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -171,8 +172,14 @@ def main(argv=None) -> int:
         default=".",
         help="Target project directory root (where tools/ and tests/ reside, defaults to current directory)",
     )
+    p_new.add_argument(
+        "--tier",
+        choices=["subprocess", "coroutine"],
+        default="subprocess",
+        help="Execution tier: subprocess (CLI binary) or coroutine (pure Python)",
+    )
     p_new.add_argument("--binary", default=None, help="Executable binary name (defaults to tool name)")
-    p_new.add_argument("--category", default="Network Discovery", help="UI Category header")
+    p_new.add_argument("--category", default="Network Reconnaissance", help="UI Category header")
     p_new.add_argument(
         "--categories",
         nargs="+",
@@ -200,7 +207,7 @@ def main(argv=None) -> int:
     p_val.set_defaults(func=cmd_validate)
 
     # Subcommand: list-schemas
-    p_ls = subparsers.add_parser("list-schemas", help="List all standard CyGuide finding schemas")
+    p_ls = subparsers.add_parser("list-schemas", help="List all standard Ether finding schemas")
     p_ls.set_defaults(func=cmd_list_schemas)
 
     # Subcommand: list-wordlists

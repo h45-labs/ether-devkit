@@ -3,7 +3,7 @@
 from pathlib import Path
 import pytest
 
-from cyguide.schemas.base import BaseFinding
+from ether.schemas.base import BaseFinding
 from tools.{tool_name}.adapter import {class_name}
 
 
@@ -12,8 +12,8 @@ def mock_target() -> BaseFinding:
     """Create a dummy target finding."""
     return BaseFinding(
         schema_type="{primary_input_schema}",
-        pik={{"ip": "10.0.0.1", "url": "http://10.0.0.1"}},
-        data={{"ip": "10.0.0.1", "url": "http://10.0.0.1"}},
+        pik={{"ip": "10.0.0.1", "url": "http://10.0.0.1", "domain": "example.com"}},
+        data={{"ip": "10.0.0.1", "url": "http://10.0.0.1", "domain": "example.com"}},
     )
 
 
@@ -38,7 +38,6 @@ def test_build_command(mock_target):
     cmd = adapter.build_command(mock_target, params={{"raw_flags": "-v"}})
     assert isinstance(cmd, list)
     assert all(isinstance(arg, str) for arg in cmd)
-    assert cmd[0] == "{binary}"
     assert "-v" in cmd
 
 

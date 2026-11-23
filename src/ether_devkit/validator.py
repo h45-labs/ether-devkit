@@ -1,15 +1,16 @@
-"""Validation logic for CyGuide tool manifests and adapters."""
+"""Validation logic for Ether tool manifests and adapters."""
 
 import ast
-from pathlib import Path
 import re
 import tomllib
-from typing import Any, Dict, List, Tuple
+from pathlib import Path
+from typing import Any
 
-from cyguide_devkit.schemas import (
+from ether_devkit.schemas import (
     SUPPORTED_SCHEMAS,
     VALID_DIFFICULTIES,
     VALID_MACROS,
+    VALID_TIERS,
 )
 
 
@@ -17,8 +18,8 @@ class ValidationResult:
     """Holds validation errors and warnings."""
 
     def __init__(self) -> None:
-        self.errors: List[str] = []
-        self.warnings: List[str] = []
+        self.errors: list[str] = []
+        self.warnings: list[str] = []
 
     @property
     def is_valid(self) -> bool:
@@ -31,12 +32,12 @@ class ValidationResult:
         self.warnings.append(message)
 
 
-def validate_manifest_content(content: str) -> Tuple[ValidationResult, Dict[str, Any]]:
-    """Validate TOML string content according to CyGuide manifest rules."""
+def validate_manifest_content(content: str) -> tuple[ValidationResult, dict[str, Any]]:
+    """Validate TOML string content according to Ether manifest rules."""
     result = ValidationResult()
     try:
         data = tomllib.loads(content)
-    except Exception as exc:
+    except tomllib.TOMLDecodeError as exc:
         result.add_error(f"Invalid TOML syntax: {exc}")
         return result, {}
 
@@ -45,13 +46,31 @@ def validate_manifest_content(content: str) -> Tuple[ValidationResult, Dict[str,
     if not isinstance(meta, dict):
         result.add_error("Missing or invalid [meta] section")
     else:
-        for req_field in ["name", "description", "one_line_summary", "category", "binary"]:
+        for req_field in ["name", "description", "one_line_summary", "category"]:
             val = meta.get(req_field)
             if not val or not isinstance(val, str) or not val.strip():
                 result.add_error(f"[meta] missing required non-empty string field: '{req_field}'")
+
+        execution_tier = meta.get("execution_tier", "subprocess")
+        if execution_tier not in VALID_TIERS:
+            result.add_error(
+                f"[meta].execution_tier ('{execution_tier}') must be one of {sorted(VALID_TIERS)}"
+            )
+
+        binary = meta.get("binary")
+        if execution_tier == "subprocess":
+            if not binary or not isinstance(binary, str) or not binary.strip():
+                result.add_error("[meta] missing required non-empty string field: 'binary' for subprocess tier")
+        elif execution_tier == "coroutine" and binary is not None and not isinstance(binary, str):
+            result.add_error("[meta].binary must be a string if defined")
+
         categories = meta.get("categories")
         if not isinstance(categories, list) or len(categories) == 0:
             result.add_warning("[meta].categories should be a non-empty list of tags")
+
+        theory = meta.get("theory")
+        if theory is not None and not isinstance(theory, str):
+            result.add_error("[meta].theory must be a string containing protocol/architecture details")
 
     # 2. Validate [modes]
     modes = data.get("modes")
@@ -130,6 +149,17 @@ def validate_manifest_content(content: str) -> Tuple[ValidationResult, Dict[str,
                         if not theory.get(t_field):
                             result.add_error(f"{prefix}.theory missing required field '{t_field}'")
 
+    # 6. Validate [power]
+    power = data.get("power")
+    if power is not None:
+        if not isinstance(power, dict):
+            result.add_error("Invalid [power] section; must be a table")
+        else:
+            if "enabled" in power and not isinstance(power["enabled"], bool):
+                result.add_error("[power].enabled must be a boolean")
+            if "suggests" in power and not isinstance(power["suggests"], list):
+                result.add_error("[power].suggests must be a list of suggestion mappings")
+
     return result, data
 
 
@@ -156,12 +186,15 @@ def validate_adapter_directory(dir_path: Path) -> ValidationResult:
         return res
 
     manifest_path = dir_path / "manifest.toml"
+    execution_tier = "subprocess"
     if not manifest_path.exists():
         res.add_error(f"Missing manifest.toml in {dir_path}")
     else:
-        m_res = validate_manifest_file(manifest_path)
+        m_res, m_data = validate_manifest_content(manifest_path.read_text(encoding="utf-8"))
         res.errors.extend(m_res.errors)
         res.warnings.extend(m_res.warnings)
+        if isinstance(m_data.get("meta"), dict):
+            execution_tier = m_data["meta"].get("execution_tier", "subprocess")
 
     adapter_path = dir_path / "adapter.py"
     if not adapter_path.exists():
@@ -170,6 +203,20 @@ def validate_adapter_directory(dir_path: Path) -> ValidationResult:
         # Static AST inspection of adapter.py
         try:
             tree = ast.parse(adapter_path.read_text(encoding="utf-8"))
+
+            # Check for legacy namespace imports (cyguide -> ether)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name == "cyguide" or alias.name.startswith("cyguide."):
+                            res.add_error(
+                                f"adapter.py imports from deprecated namespace '{alias.name}'; must import from 'ether' (e.g. ether.registry.adapter, ether.schemas.*)"
+                            )
+                elif isinstance(node, ast.ImportFrom) and node.module and (node.module == "cyguide" or node.module.startswith("cyguide.")):
+                    res.add_error(
+                        f"adapter.py imports from deprecated namespace '{node.module}'; must import from 'ether' (e.g. ether.registry.adapter, ether.schemas.*)"
+                    )
+
             adapter_classes = [node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
             if not adapter_classes:
                 res.add_error(f"adapter.py does not define any class: {adapter_path}")
@@ -186,29 +233,48 @@ def validate_adapter_directory(dir_path: Path) -> ValidationResult:
                 classes_to_check = target_classes if target_classes else adapter_classes
 
                 for cls in classes_to_check:
+                    # Check class execution_tier override
+                    for item in cls.body:
+                        if isinstance(item, ast.Assign):
+                            for target in item.targets:
+                                if isinstance(target, ast.Name) and target.id == "execution_tier" and isinstance(item.value, ast.Constant):
+                                    execution_tier = str(item.value.value)
+
                     methods = {n.name for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-                    for req_method in ["validate_install", "build_command", "parse_output"]:
-                        if req_method not in methods:
-                            res.add_warning(
-                                f"Class '{cls.name}' in adapter.py might be missing method '{req_method}'"
-                            )
-                    for n in cls.body:
-                        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "sanitize_output":
-                            if isinstance(n, ast.AsyncFunctionDef):
-                                res.add_error(
-                                    f"Class '{cls.name}' in adapter.py defines 'sanitize_output' as async, but it must be synchronous"
+
+                    # Subprocess tools require validate_install, build_command, parse_output
+                    if execution_tier == "subprocess":
+                        for req_method in ["validate_install", "build_command", "parse_output"]:
+                            if req_method not in methods:
+                                res.add_warning(
+                                    f"Subprocess adapter '{cls.name}' in adapter.py might be missing method '{req_method}'"
                                 )
+                    # Coroutine tools require validate_install, and either execute_action or parse_output
+                    elif execution_tier == "coroutine":
+                        if "validate_install" not in methods:
+                            res.add_warning(
+                                f"Coroutine adapter '{cls.name}' in adapter.py might be missing method 'validate_install'"
+                            )
+                        if "execute_action" not in methods and "parse_output" not in methods:
+                            res.add_warning(
+                                f"Coroutine adapter '{cls.name}' in adapter.py might be missing 'execute_action' or 'parse_output'"
+                            )
+
+                    for n in cls.body:
+                        if isinstance(n, ast.AsyncFunctionDef) and n.name == "sanitize_output":
+                            res.add_error(
+                                f"Class '{cls.name}' in adapter.py defines 'sanitize_output' as async, but it must be synchronous"
+                            )
 
             # AST Security Lint: Check for unsafe shell execution / command construction violations
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call):
                     # Check for shell=True keyword argument
                     for kw in node.keywords:
-                        if kw.arg == "shell":
-                            if isinstance(kw.value, ast.Constant) and kw.value.value is True:
-                                res.add_error(
-                                    "adapter.py invokes process with shell=True (violates Command Construction Safety Contract)"
-                                )
+                        if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+                            res.add_error(
+                                "adapter.py invokes process with shell=True (violates Command Construction Safety Contract)"
+                            )
                     # Check for calls to unsafe functions
                     func_name = ""
                     if isinstance(node.func, ast.Attribute):

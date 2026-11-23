@@ -3,26 +3,26 @@
 import json
 import re
 import shlex
-import shutil
 from typing import Any, AsyncIterator, Dict, List, Optional
 
-from cyguide.engine.adapter import ToolAdapter
-from cyguide.engine.wordlists import substitute_wordlist_macros
-from cyguide.schemas.base import BaseFinding
+from ether.registry.adapter import ToolAdapter
+from ether.registry.wordlists import substitute_wordlist_macros
+from ether.schemas.base import BaseFinding
 {schema_imports}
 
 
 class {class_name}(ToolAdapter):
     """Adapter for {tool_name}."""
 
+    execution_tier = "{execution_tier}"
+
     def validate_install(self) -> bool:
         """Verify binary is present in system PATH (or Python dependency is importable)."""
-        return shutil.which("{binary}") is not None
+{validate_install_body}
 
     def sanitize_output(self, raw_stdout: str) -> str:
-        """
-        Optional tool-specific output sanitization hook called before feeding scan logs to the LLM tutor.
-        Strips ASCII art banners (figlet), carriage return progress meters, and noise to conserve prompt tokens.
+        """Strip tool-specific ASCII banners, progress bars, or noisy logs before AI context injection.
+
         ANSI color escape codes are already stripped by the core engine.
         """
         lines = []
@@ -35,17 +35,15 @@ class {class_name}(ToolAdapter):
         return "\n".join(lines)
 
     def build_command(self, target: BaseFinding, params: Dict[str, Any]) -> List[str]:
-        """
-        Construct CLI arguments safely as an argument list (Command Construction Safety Contract).
+        """Construct CLI arguments safely as an argument list (Command Construction Safety Contract).
+
         NEVER concatenate into a single shell string or invoke shell=True.
         """
-        # 1. Extract target identifiers
+        # 1. Extract target identifiers using ToolAdapter helper methods
         target_val = (
-            target.pik.get("url")
-            or target.pik.get("ip")
-            or target.pik.get("domain")
-            or target.data.get("url")
-            or target.data.get("ip")
+            self.extract_url(target)
+            or self.extract_host(target)
+            or self.extract_domain(target)
         )
         if not target_val:
             raise ValueError(f"Target finding {{target.schema_type}} missing valid target identifier.")
@@ -67,19 +65,18 @@ class {class_name}(ToolAdapter):
     async def parse_output(
         self, raw_stdout: str, target: BaseFinding, context: Dict[str, Any] = None
     ) -> AsyncIterator[BaseFinding]:
-        """
-        Parse streaming raw stdout into typed finding models with graph parent auto-wiring.
+        """Parse streaming raw stdout into typed finding models with graph parent auto-wiring.
 
         Non-Zero Exit Code Resilience:
         Security scanners (e.g. nikto, nuclei, nmap) frequently exit with status 1 or 2 when
-        vulnerabilities, open ports, or partial network issues occur. This parser MUST process
+        vulnerabilities, open ports, or network timeouts occur. This parser MUST process
         stdout and yield valid findings regardless of the exit code.
         """
         cleaned = raw_stdout.strip()
         if not cleaned:
             return
 
-        host_ip = target.pik.get("host_ip") or target.pik.get("ip") or target.data.get("host_ip")
+        host_ip = self.extract_host(target)
 
         # 1. Handle JSON/JSONL stream
         for line in cleaned.splitlines():
