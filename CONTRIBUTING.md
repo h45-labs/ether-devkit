@@ -1,6 +1,6 @@
 # Contributing to Ether DevKit (`ether-devkit`)
 
-Thank you for contributing to `ether-devkit`! This repository contains the developer CLI tools, schema validators, scaffolding generators, and AI agent skills for authoring tool plugins and extensions for **[Ether](https://github.com/h45sh/ether)**.
+Thank you for contributing to `ether-devkit`! This repository contains the developer CLI tools, schema validators, scaffolding generators, and AI agent skills for authoring tool plugins and extensions for **[Ether](https://github.com/h45-labs/ether)**.
 
 ---
 
@@ -9,7 +9,7 @@ Thank you for contributing to `ether-devkit`! This repository contains the devel
 Clone the repository and install it in editable mode with development dependencies:
 
 ```bash
-git clone https://github.com/h45sh/ether-devkit.git
+git clone https://github.com/h45-labs/ether-devkit.git
 cd ether-devkit
 pip install -e ".[dev]"
 ```
@@ -73,4 +73,4 @@ ether-devkit validate /path/to/ether/tools
 1. Create a descriptive topic branch: `git checkout -b feat/my-new-feature`
 2. Implement your changes with accompanying tests in `tests/`
 3. Verify all tests pass: `pytest tests/`
-4. Commit your changes and open a Pull Request at `https://github.com/h45sh/ether-devkit`
+4. Commit your changes and open a Pull Request at `https://github.com/h45-labs/ether-devkit`

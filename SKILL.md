@@ -9,7 +9,7 @@ This skill guides the creation and maintenance of production-grade, deep tool ad
 
 Ether adheres to the **Smart Adapter / Simple Core** and **Deep Modules** architecture. The core kernel manages process lifecycles, streaming ring buffers, disk log spooling, deterministic SQLite graph persistence, and MCP interfaces without hardcoding tool-specific execution flags or output parsing logic.
 
-Consult the standalone developer toolkit and CLI at [`h45sh/ether-devkit`](https://github.com/h45sh/ether-devkit) for automated scaffolding (`ether-devkit new`) and static AST validation (`ether-devkit validate`).
+Consult the standalone developer toolkit and CLI at [`h45-labs/ether-devkit`](https://github.com/h45-labs/ether-devkit) for automated scaffolding (`ether-devkit new`) and static AST validation (`ether-devkit validate`).
 
 ---
 

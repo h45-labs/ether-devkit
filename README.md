@@ -1,10 +1,10 @@
 # Ether DevKit (`ether-devkit`)
 
-[![CI](https://github.com/h45sh/ether-devkit/actions/workflows/ci.yml/badge.svg)](https://github.com/h45sh/ether-devkit/actions/workflows/ci.yml)
+[![CI](https://github.com/h45-labs/ether-devkit/actions/workflows/ci.yml/badge.svg)](https://github.com/h45-labs/ether-devkit/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-An independent developer toolkit, CLI utility, and agent skill for authoring, scaffolding, validating, and testing production-grade tool adapters and kernel extensions for **[Ether](https://github.com/h45sh/ether)**.
+An independent developer toolkit, CLI utility, and agent skill for authoring, scaffolding, validating, and testing production-grade tool adapters and kernel extensions for **[Ether](https://github.com/h45-labs/ether)**.
 
 ---
 
@@ -43,13 +43,13 @@ Install directly with `pipx` (recommended) or `pip`:
 
 ```bash
 # With pipx (recommended for standalone CLI usage):
-pipx install git+https://github.com/h45sh/ether-devkit.git
+pipx install git+https://github.com/h45-labs/ether-devkit.git
 
 # Or with pip:
-pip install git+https://github.com/h45sh/ether-devkit.git
+pip install git+https://github.com/h45-labs/ether-devkit.git
 
 # Or clone and install locally in editable mode:
-git clone https://github.com/h45sh/ether-devkit.git
+git clone https://github.com/h45-labs/ether-devkit.git
 cd ether-devkit
 pip install -e ".[dev]"
 ```
@@ -169,12 +169,12 @@ Install the skill into your AI coding assistant (Antigravity, Claude Code, Curso
 
 Install globally for all detected coding agents:
 ```bash
-npx skills add h45sh/ether-devkit -g -y
+npx skills add h45-labs/ether-devkit -g -y
 ```
 
 Or install locally in your current project repository:
 ```bash
-npx skills add h45sh/ether-devkit -y
+npx skills add h45-labs/ether-devkit -y
 ```
 
 ### Option 2: Single-Command Download (`curl`)
@@ -183,10 +183,10 @@ Download `SKILL.md` directly into the agent skills directory without Node/npm:
 
 ```bash
 # Global agent configuration (~/.agents/skills/ether-devkit/SKILL.md):
-curl -sSL --create-dirs https://raw.githubusercontent.com/h45sh/ether-devkit/main/SKILL.md -o ~/.agents/skills/ether-devkit/SKILL.md
+curl -sSL --create-dirs https://raw.githubusercontent.com/h45-labs/ether-devkit/main/SKILL.md -o ~/.agents/skills/ether-devkit/SKILL.md
 
 # Or local project directory (.agents/skills/ether-devkit/SKILL.md):
-curl -sSL --create-dirs https://raw.githubusercontent.com/h45sh/ether-devkit/main/SKILL.md -o .agents/skills/ether-devkit/SKILL.md
+curl -sSL --create-dirs https://raw.githubusercontent.com/h45-labs/ether-devkit/main/SKILL.md -o .agents/skills/ether-devkit/SKILL.md
 ```
 
 ### Manual Installation

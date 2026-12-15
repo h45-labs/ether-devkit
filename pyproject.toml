@@ -44,10 +44,10 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/h45sh/ether"
-Repository = "https://github.com/h45sh/ether-devkit"
-Issues = "https://github.com/h45sh/ether-devkit/issues"
-Documentation = "https://github.com/h45sh/ether"
+Homepage = "https://github.com/h45-labs/ether"
+Repository = "https://github.com/h45-labs/ether-devkit"
+Issues = "https://github.com/h45-labs/ether-devkit/issues"
+Documentation = "https://github.com/h45-labs/ether"
 
 [project.scripts]
 ether-devkit = "ether_devkit.cli:main"
